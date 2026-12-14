@@ -1,0 +1,9 @@
+{
+  "name": "chandra-motor-works-shop-management",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/demo-workflows.mjs"
+  }
+}

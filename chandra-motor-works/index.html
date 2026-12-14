@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2b5eaa">
+  <meta name="description" content="Chandra Motor Works shop management system">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <script>
+    try {
+      const root=document.documentElement;
+      root.dataset.theme=localStorage.getItem('cmw-theme')==='dark'?'dark':'light';
+      const vars=JSON.parse(localStorage.getItem('cmw-accent-vars')||'null');
+      const accent=localStorage.getItem('cmw-accent')||'#2b5eaa';
+      root.style.setProperty('--accent',vars?.accent||accent);
+      root.style.setProperty('--accent-dark',vars?.accentDark||'#224d8b');
+      root.style.setProperty('--accent-soft',vars?.accentSoft||'#eaf0fa');
+      root.style.setProperty('--accent-contrast',vars?.accentContrast||'#ffffff');
+      root.style.setProperty('--green','var(--accent)');
+      root.style.setProperty('--green-dark','var(--accent-dark)');
+      root.style.setProperty('--green-pale','var(--accent-soft)');
+    } catch (_) {}
+  </script>
+  <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/styles.css">
+  <title>Chandra Motor Works</title>
+</head>
+<body>
+  <div id="app"><div class="loading-line">Opening Chandra Motor Works…</div></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
