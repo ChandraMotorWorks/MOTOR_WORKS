@@ -1,4 +1,4 @@
-const CACHE='cmw-app-v1.3.0';
+const CACHE='cmw-app-v1.4.0';
 const ASSETS=[
  './','./index.html','./manifest.webmanifest','./css/styles.css',
  './js/config.js','./js/supabase-client.js','./js/app.js','./js/services/store.js',

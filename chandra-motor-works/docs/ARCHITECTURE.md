@@ -1,101 +1,93 @@
-# Chandra Motor Works architecture
+# Chandra Motor Works — application architecture (release 1.4.0)
 
-## Runtime structure
+## Runtime
 
 ```text
-Mobile / desktop browser
-  ├─ index.html: startup theme preload + app mount
-  ├─ css/styles.css: responsive layout, tokens and Light/Dark overrides
-  └─ Vanilla JavaScript ES modules
-       ├─ js/app.js: route controller, screens, modals and UI interactions
-       ├─ js/services/store.js: Demo Mode / Supabase data adapter
-       ├─ js/supabase-client.js: lazy Supabase client
-       └─ js/config.js: project URL, publishable key and Demo Mode flag
-                    │ HTTPS (Supabase mode)
-                    ▼
+Phone / desktop browser
+  ├─ index.html                 Theme preload, PWA entry point
+  ├─ css/styles.css             Responsive components and theme tokens
+  └─ Vanilla JS ES modules
+       ├─ js/app.js             Routes, screens, forms and UI interactions
+       ├─ js/services/store.js  Demo Mode / Supabase data adapter
+       ├─ js/supabase-client.js Lazy Supabase client
+       └─ js/config.js          Supabase URL, publishable key, Demo Mode flag
+                 │
+                 ▼
               Supabase
-                ├─ Auth: individual user identities
-                ├─ PostgreSQL + RLS + permission-checking RPCs
-                ├─ Storage: product-images bucket
-                └─ Realtime: best-effort refresh notifications
+                ├─ Auth identities and shop memberships
+                ├─ PostgreSQL, RLS and permission-checked RPCs
+                ├─ Product image Storage
+                └─ Realtime refresh notifications
 ```
 
-The app remains a static HTML/CSS/JavaScript project. There is no application server or new third-party runtime dependency. GitHub Pages-compatible relative paths remain in use. The existing data model, UUID relationships, Supabase Auth identities, tables, RLS policies and RPC names are preserved.
+The app remains a static HTML/CSS/JavaScript application hosted from a GitHub Pages-compatible relative path. No app server or new runtime dependency was added. Existing tables, UUID relationships, auth users, RLS policies and RPC signatures are retained.
 
-## Existing data and transaction model
+## Product-first overview
 
-- A product has one or more existing product variants. Stock is tracked by `(variant_id, location_id)` and the current balance is updated alongside append-only stock movements.
-- Product photos remain attached at product level through the existing `product_images` records and Storage paths. Billing and stock pickers reuse these images; no duplicate product or variant rows are created by the new selection flows.
-- Billing remains an atomic `complete_sale` operation. `sale_lines.unit_price` stores the actual transaction price snapshot; it does not depend on later catalogue changes.
-- Catalogue price changes still use the existing price management RPC and `price_history`.
-- Stock adjustments, transfers, purchase receiving, customer management, cashbook, reports, and audit reads continue through the existing adapter/RPC model.
-- Realtime refresh is deferred while a modal or active bill cart is open, to avoid discarding in-progress user input.
+The home screen presents the product catalogue first: active product count, variants, categories, product images, current price or price range, and stock by unit for users with stock permission. Stock quantities are grouped only when units match. It no longer presents one combined total of pieces, metres, kilograms or other unlike units. Secondary panels show in-stock variants, out-of-stock variants and low-stock lines; sales figures appear only for users with `sales.read`.
 
-## Updated stock experience
+## Categories, product editing and catalogue density
 
-`renderStock()` continues to load the existing stock, location, product and category data. The filter row now uses a compact `All / In stock / Out of stock` segmented control backed by actual stock quantities. The adjustment modal is progressive:
+- The product catalogue filter is a horizontally scrollable row of compact category tiles. Each category shows product and variant counts. Multiple categories can be selected together; **All** clears the selection.
+- The product edit form uses a compact horizontal single-choice category rail. The product's current category is preselected. The selected ID is posted through the form's hidden `category_id` field, preventing category reset when another field is edited.
+- Product and variant metadata fields remain out of the way. Specifications and barcode are collapsed under variant details; product description is collapsed at the bottom of the product form.
+- Tag controls and the Tags screen are not exposed in the UI. Existing product/customer tag associations remain in storage and are preserved when records are edited; this release does not delete tag tables or links.
+- Catalogue and stock-card density can be set independently: 2–5 columns for desktop/large screens and 1–3 columns for phones. Defaults are four desktop columns and two phone columns. Values are stored in the existing `application_settings` key/value table.
 
-1. Existing category records are shown as compact category tiles with counts.
-2. Selecting a category reveals only its products, with product search and existing photos.
-3. Selecting a product reveals that product's existing variants.
-4. The final stage exposes the existing active locations as mutually exclusive Shop/Godown-style icon tiles, Stock In/Stock Out controls, and synchronized slider/exact quantity entry.
+## Stock workflow
 
-The final confirmation still calls `DB.adjustStock()` and the existing `record_stock_adjustment` RPC in Supabase mode. Backend negative-stock and permission checks remain authoritative. The reason field remains optional, matching the existing adjustment business rule.
+`renderStock()` reads existing product variants, stock balances and locations. Location filters are compact icon chips (All, Main Shop, Godown); stock status is a segmented All / In stock / Out of stock filter backed by actual location balances.
 
-## Updated billing price flow
+The stock table remains available on wider screens. Phone screens use compact cards. **Adjust** expands controls inside the selected row/card: Stock In/Out, exact quantity, slider, optional reason, save and a collapsed Movement History section. A location-row action already knows the variant and location, so it does not restart category/product/variant navigation. Product-card shortcuts and Replenishment shortcuts open the same item/location inline editor. The separate **Find an item** action remains as a fallback when staff start without a selected row.
 
-The billing catalogue is progressive (`category → product → variant`) and uses the existing product/category/variant records. Every add attempt opens a per-line price confirmation:
+The Find an item workflow defaults to Main Shop when a matching location exists; the Godown remains a separate reserve location. Existing location IDs are not changed. Adjustments continue through `DB.adjustStock()` and the existing `record_stock_adjustment` RPC. Database permission checks and negative-stock protection remain authoritative.
 
-- **Confirm Price** uses the current catalogue price.
-- **Adjust Price** is enabled only for a user with `price.write`, and offers a synchronized slider and exact amount input.
+## Price management and billing
 
-An adjusted amount is held only in the current cart line and is not written back to `variant_prices` or `price_history`. The adapter sends the original expected price plus the optional `unit_price_override` to `complete_sale`. The server checks the original price has not changed, checks `price.write`, validates the adjusted amount, and calculates subtotal/discount/tax/total using that amount. It stores the actual unit price in the existing `sale_lines.unit_price` snapshot. Each genuine override writes a `price_override` audit event with original and adjusted prices, variant, quantity, actor, sale UUID and bill number; `created_at` is supplied by the existing audit table default.
+Price management expands its slider/exact editor inside the selected desktop row or phone card. It saves through the existing price update path and price history. Billing continues to request price confirmation for each item before adding it to the cart. A permitted user may adjust only that bill line; the original catalogue price remains unchanged.
 
-Duplicate confirmation clicks are blocked while the price prompt is pending. Existing idempotency-key handling still prevents a sale retry from creating a second bill.
+For Supabase mode, `complete_sale` receives the original expected price and optional `unit_price_override`, checks `price.write` on the server, calculates the bill using the actual line price and writes the actual unit price to `sale_lines`. A price override writes a linked audit event. This is covered by the carried-forward `20261214_bill_line_price_overrides.sql` migration; release 1.4.0 introduces no changes to that RPC.
 
-## Audit log correction
+## Cashbook
 
-The audit and cashbook screen code in `js/app.js` calls `localDateFrom()` when creating week ranges and comparing local dates. That helper existed in `js/services/store.js` but was not defined in the UI module. `js/app.js` now defines the local-date formatter before the render functions use it. Audit filtering continues to call `DB.listAudit()` with the selected actor, action and date interval; no audit rows are reset or recreated. Database/permission failures continue to surface as data-loading errors rather than being hidden.
+The cashbook keeps per-worker credit/debit entries, append-only corrections, opening/closing carry-forward, worker filtering, CSV and print. Multi-day filters show the period history in a table. When the selected range is exactly one business date, transaction history is grouped by local hour; each transaction displays its local time to seconds, direction, description, amount and correction action where permitted. The daily balance summary remains visible above the hourly timeline.
 
-## Accent colour and themes
+The Transactions CSV, Balance CSV and Print controls wrap responsively on narrow screens rather than overlapping.
 
-The app now has a centralized accent palette in `js/app.js` and CSS custom properties:
+## Appearance and display preferences
 
-- `--accent`, `--accent-dark`, `--accent-soft`, `--accent-contrast`
-- Legacy primary aliases `--green`, `--green-dark`, `--green-pale` point to those variables so existing primary components inherit the selected accent without a component-by-component rewrite.
+Settings stores these values in the existing `application_settings` table:
 
-Settings offers Deep Blue, Indigo, Violet, Teal, Amber, Rose, Slate and a custom colour input. The selected value is saved under the existing `application_settings` key/value store as `accent_color`; no schema migration is needed. A local cache is used to paint the selected colour before the stylesheet and app bundle finish loading. Accent variables are recalculated when switching Light/Dark Mode. Success, warning and error indicators retain separate semantic colours.
+- `accent_color` — primary actions, active navigation, selected tiles and sliders.
+- `sidebar_color` — navigation background, with text contrast chosen automatically.
+- `light_background` / `dark_background` — page backgrounds.
+- `light_surface` / `dark_surface` — cards, panels, modal and top-bar surfaces.
+- `light_ink` / `dark_ink`, `light_muted` / `dark_muted`, `light_line` / `dark_line` — main text, secondary text and borders in each mode. The settings UI keeps these advanced controls collapsed by default.
+- `catalog_columns` / `mobile_grid_columns` — card density.
 
-## Other mobile selection refinements
+`index.html` reads the local appearance cache before CSS loads to avoid a default-green flash. `js/app.js` loads saved application settings on startup and recalculates the accent and its readable foreground colour. Light/Dark mode remains user-selectable. Success, warning and error indicators retain separate semantic colours rather than inheriting the accent.
 
-- Billing includes searchable customer selection, explicit Walk-in sale, and customer creation from the billing flow. It uses real saved customers only; no customer records are seeded by this change.
-- Purchase and stock-transfer item rows now start with a search field and only populate the variant selector with matching existing products/variants. Quantity/location and transaction operations are unchanged.
-- Long lists remain searchable, while the two fixed locations and stock operation types use compact tiles.
+## Cash, stock and security model preserved
 
-## Files and extension points
+- Product images remain attached at product level and are reused across screens.
+- Stock balances remain keyed by `(variant_id, location_id)` with append-only stock movements.
+- Sales, payments, transfers, purchases and stock adjustments continue through existing adapter/RPC operations.
+- Existing Owner, Manager and Worker roles and permission checks are unchanged.
+- Realtime refresh is deferred while the user has an active modal or bill cart.
+- The PWA service worker caches the app shell only; it does not queue transactions offline.
 
-- `index.html`: pre-paint theme/accent initialization.
-- `css/styles.css`: centralized accent tokens and mobile stock/billing/picker controls.
-- `js/app.js`: stock, billing, settings, customer, transfer/purchase selection and audit UI.
-- `js/services/store.js`: one-time price override handling in Demo Mode and RPC payload.
-- `supabase/setup.sql`: updated `complete_sale` definition for new database installations.
-- `supabase/migrations/20261214_bill_line_price_overrides.sql`: incremental replacement of the existing `complete_sale` function for existing databases.
-- `sw.js`: cache version bumped to `1.3.0` so the updated shell is fetched.
-- `tests/demo-workflows.mjs`: coverage for transaction-only price overrides and audit date filtering.
+## Files changed in release 1.4.0
+
+- `js/app.js`: product category tile selection, unit-aware stock summary, product-first dashboard, existing inline stock/price/cashbook interactions.
+- `css/styles.css`: category rail, editable card density, theme surfaces, responsive stock/cashbook layouts and compact category tiles.
+- `index.html`: early theme preload with contrast-aware accent/sidebar foregrounds.
+- `sw.js`: cache key bumped to `cmw-app-v1.4.0`.
+- `package.json`: version set to `1.4.0`.
+- `tests/demo-workflows.mjs`: regression assertions for category selection, tag UI removal, unit-safe stock summaries, permission-aware dashboard and single-day cashbook timeline.
+- `README.md` and `docs/*`: updated implementation, architecture, deployment and testing notes.
 
 ## Database impact
 
-No tables or columns are added, removed or renamed. The 20261214 migration replaces the existing `public.complete_sale(uuid, uuid, jsonb, jsonb, numeric, uuid)` function body without changing its signature. It retains the authenticated execute grant and relies on existing `public.has_permission('price.write')` and `audit_events` structures. Accent colour uses the existing application-settings table. Existing business data and audit history remain untouched.
+**No new SQL migration is required for release 1.4.0.** The release uses existing categories and `application_settings` key/value rows. It does not add, remove, rename or truncate tables/columns, change RPC signatures, modify RLS policies, or delete existing records. Existing tag associations are retained but hidden from the application UI.
 
-
-## Mobile navigation refinement — release 1.3.0
-
-This refinement reduces repeated navigation without changing the underlying inventory or transaction model:
-
-- Product edit keeps the frequently used name, category, SKU, photo and variant inputs at the top. Variant specifications/barcode live in a collapsed **More variant details** section; product description and tags live in a collapsed **Optional product details** section after the variant list. The controls remain part of the same form and continue to save through the existing product adapter.
-- Stock is rendered as compact cards on phone-width screens and retains the data table on wider screens. Each stock row has a direct **Adjust stock** action. It passes the selected variant and location into the existing adjustment modal, resolving the owning product automatically; staff do not need to repeat category, product and variant selection. The modal returns to the screen from which it was opened after saving.
-- Product cards provide an in-context stock shortcut that starts at the selected product's variants. Replenishment rows provide direct Shop and Godown adjustment actions for the corresponding variant/location. These shortcuts use the same `stockAdjustment()` flow and `DB.adjustStock()` backend operation; they do not create duplicate catalogue data. Replenishment is also presented as compact stock/target cards on phones, keeping the relevant adjust, target and transfer actions beside the quantities.
-- Billing opens the existing per-item price confirmation as soon as a variant is selected. The extra intermediate **Add selected variant** tap is no longer required. Quantity and line discount remain editable before selection, and the existing bill-line price confirmation, permission, calculation and audit paths are retained.
-- The purchase and transfer item entry already uses search-before-select variant fields; this refinement preserves that progressive search pattern. Purchase receiving, stock transfers, bill history and customer records now use action-first cards at phone widths, while retaining the existing full tables on larger screens. Important actions such as Receive stock, Dispatch/Receive transfer, Collect due, View/print, Customer history and Edit stay on the same card as the record. Customer selection remains searchable with the existing walk-in path and quick-create option.
-
-No database migration is required for release 1.3.0. The changes are limited to frontend rendering/navigation, cache versioning, regression tests and documentation. Existing stock, sale, customer, product, category, variant, audit and permission records are not modified by deployment itself.
+For a production project, the earlier `20261213_cashbook_audit_permissions.sql` and `20261214_bill_line_price_overrides.sql` migrations remain prerequisites for the corresponding earlier features if they have not already been applied. Do not rerun `supabase/setup.sql` on a populated database.

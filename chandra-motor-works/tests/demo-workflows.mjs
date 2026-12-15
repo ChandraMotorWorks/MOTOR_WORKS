@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 // Source-level UX regression checks complement the data-adapter workflow tests.
 const appSource = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
 const cssSource = await readFile(new URL('../css/styles.css', import.meta.url), 'utf8');
+const indexSource = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 
 const functionSource = (name, nextName) => {
   const start = appSource.indexOf(`async function ${name}`);
@@ -11,14 +12,17 @@ const functionSource = (name, nextName) => {
   assert.ok(start >= 0 && end > start, `source section ${name} is available`);
   return appSource.slice(start, end);
 };
-assert.match(appSource, /details class=\"optional-fields product-optional\"/, 'product tags and notes stay in a collapsed optional section');
+assert.match(appSource, /details class=\"optional-fields product-optional\"/, 'product notes stay in a collapsed optional section');
 assert.match(appSource, /details class=\"optional-fields variant-optional\"/, 'variant specifications and barcode are collapsed by default');
-assert.match(appSource, /data-stock-adjust=\"\$\{x\.variant_id\}\|\$\{s\.location_id\}\"/, 'stock rows expose direct adjustment actions');
-assert.match(appSource, /stockAdjustment\(stock,locs,products,categories,el,\{variantId,locationId\}\)/, 'stock row actions preselect variant and location');
+assert.match(appSource, /data-stock-adjust=\"\$\{esc\(key\)\}\"/, 'stock rows expose direct inline adjustment actions');
+assert.match(appSource, /data-inline-stock-save/, 'stock adjustment form expands inside the existing stock row/card');
 assert.match(appSource, /initial\.variantId\?products\.find\(p=>p\.variants\.some\(v=>v\.id===initial\.variantId\)\)/, 'variant-based shortcuts resolve the owning product before opening the adjustment stage');
 assert.match(appSource, /stock-mobile-card/, 'stock list has a mobile card layout');
+assert.match(appSource, /function productStockSummary\(product\)[\s\S]*const key=unit\.toLowerCase\(\)/, 'product stock summaries aggregate only matching units');
+assert.match(appSource, /data-category-filter=.*products · .*variants/, 'category tiles show product and variant counts');
 assert.match(appSource, /data-product-adjust-stock/, 'product cards offer in-context stock adjustment');
-assert.match(appSource, /data-replenish-adjust/, 'replenishment actions can adjust the matching location directly');
+assert.match(appSource, /data-replenish-adjust/, 'replenishment actions can launch the matching inline stock adjustment');
+assert.match(appSource, /detail:\{variantId,locationId\}/, 'replenishment shortcut carries its exact variant and location into Stock');
 assert.match(appSource, /<div class=\"mobile-card-list\">/, 'mobile-first list cards are available for operational records');
 for (const [name, next] of [
   ['renderBills(el)', 'customerForm'],
@@ -35,7 +39,18 @@ assert.match(appSource, /data-receive-purchase/, 'purchase receiving action is p
 assert.match(appSource, /data-collect-payment/, 'bill-history collection action is present on mobile cards as well as desktop rows');
 assert.match(cssSource, /\.list-desktop\{display:none\}/, 'wide data tables are replaced by mobile action cards at phone breakpoints');
 assert.match(appSource, /if\(found\)addButton\.click\(\)/, 'billing variant selection opens price confirmation directly');
-assert.match(cssSource, /\.stock-mobile-list\{display:block\}/, 'mobile stock card layout is enabled at phone breakpoints');
+assert.match(cssSource, /\.stock-mobile-list\{display:grid;grid-template-columns:repeat\(var\(--mobile-grid-columns,2\)/, 'mobile stock cards use the configured grid density');
+assert.match(cssSource, /\.cashbook-export-actions\{display:grid;grid-template-columns:repeat\(2/, 'cashbook actions wrap into a mobile grid instead of overlapping');
+assert.match(cssSource, /\.sidebar\{background:var\(--sidebar-bg\)/, 'sidebar background follows the configurable theme');
+assert.match(appSource, /light_ink:'#17251f'.*dark_ink:'#e7eee9'.*light_muted:.*dark_muted:.*light_line:.*dark_line:/, 'light and dark text, muted text and border colours are configurable');
+assert.match(appSource, /'light_ink','dark_ink','light_muted','dark_muted','light_line','dark_line'/, 'all advanced palette settings are persisted');
+assert.match(indexSource, /appearance\.dark_ink.*appearance\.light_ink/, 'startup restores selected text colours before the app renders');
+assert.match(indexSource, /appearance\.dark_line.*appearance\.light_line/, 'startup restores selected border colours before the app renders');
+assert.match(cssSource, /\.product-category-picker\{display:flex;gap:7px;overflow-x:auto/, 'product edit category choices are horizontally scrollable');
+assert.match(appSource, /contrast\(currentAccent,'#ffffff'\)/, 'accent text colour is selected using contrast rather than a fixed text colour');
+const cashbookSource = functionSource('renderCashbook(el)', 'renderAudit');
+assert.match(cashbookSource, /if\(from===to\)[\s\S]*cashbook-hour-group/, 'one-day cashbook history is grouped by hour');
+assert.match(cashbookSource, /toLocaleTimeString\('en-IN',[\s\S]*second:'2-digit'/, 'single-day cashbook entries show exact transaction time');
 
 // Minimal browser globals for exercising the same data adapter used by the app.
 if (!globalThis.crypto) {
@@ -163,6 +178,11 @@ const reports = await DB.getReports('2000-01-01', '2099-12-31');
 assert.ok(reports.bills >= 1, 'sales reports include completed bill');
 const dashboard = await DB.getDashboard();
 assert.equal(dashboard.products, 4, 'dashboard product count reflects new product');
+assert.ok(Number.isInteger(dashboard.inStockVariants) && Number.isInteger(dashboard.outOfStockVariants), 'dashboard stock health counts distinct variants');
+assert.equal(Object.hasOwn(dashboard, 'stockUnits'), false, 'dashboard does not add quantities across unlike units');
+const limitedDashboard = await DB.getDashboard({ includeStock: false, includeSales: false });
+assert.equal(limitedDashboard.salesToday.length, 0, 'dashboard can avoid loading sales for roles without sales permission');
+assert.equal(limitedDashboard.inStockVariants, 0, 'dashboard can avoid loading stock for roles without stock permission');
 
 // Cashbook ledger, carry-forward and append-only correction workflow.
 const localDate = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;

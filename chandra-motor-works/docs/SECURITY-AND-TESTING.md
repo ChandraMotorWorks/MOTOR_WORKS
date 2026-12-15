@@ -40,7 +40,7 @@ From the project root, run `npm test` with Node.js 20 or later. This checks the 
 
 ## Operational tests
 
-- [ ] Create a category, tag and product after app deployment; verify the product is immediately selectable for billing and stock management.
+- [ ] Create a category and product after app deployment; verify the product is immediately selectable for billing and stock management.
 - [ ] Upload a product image and verify the same image appears in catalogue, billing selection, stock, price management, replenishment, transfer and purchase screens without duplicate product_images records.
 - [ ] Confirm the mobile navigation drawer closes with its X button, outside tap and Android/browser back action.
 - [ ] Switch light/dark themes, reload the app and verify the selected theme persists.
@@ -54,6 +54,13 @@ From the project root, run `npm test` with Node.js 20 or later. This checks the 
 - [ ] Verify report period boundaries and CSV export.
 - [ ] Check session expiry, sign-out and account disablement.
 - [ ] Verify no write operation is queued when offline; reconnect and make a fresh, deliberate transaction.
+
+## Interface configuration notes
+
+- Tags are intentionally hidden from the day-to-day product and customer UI. Existing tag associations remain stored and are preserved when records are edited.
+- Product catalogue category filtering is multi-select; the product editor category assignment is single-select and preselects the saved category.
+- The default catalogue density is four columns on desktop and two on mobile; users can adjust density in the interface.
+- Appearance settings centralize the accent, sidebar and light/dark surface colours. Semantic success and error colours remain reserved for status feedback.
 
 ## Known limitation
 

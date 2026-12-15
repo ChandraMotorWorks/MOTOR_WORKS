@@ -10,17 +10,39 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <script>
     try {
-      const root=document.documentElement;
-      root.dataset.theme=localStorage.getItem('cmw-theme')==='dark'?'dark':'light';
-      const vars=JSON.parse(localStorage.getItem('cmw-accent-vars')||'null');
-      const accent=localStorage.getItem('cmw-accent')||'#2b5eaa';
-      root.style.setProperty('--accent',vars?.accent||accent);
-      root.style.setProperty('--accent-dark',vars?.accentDark||'#224d8b');
-      root.style.setProperty('--accent-soft',vars?.accentSoft||'#eaf0fa');
-      root.style.setProperty('--accent-contrast',vars?.accentContrast||'#ffffff');
-      root.style.setProperty('--green','var(--accent)');
-      root.style.setProperty('--green-dark','var(--accent-dark)');
-      root.style.setProperty('--green-pale','var(--accent-soft)');
+      const root = document.documentElement;
+      const dark = localStorage.getItem('cmw-theme') === 'dark';
+      const appearance = JSON.parse(localStorage.getItem('cmw-appearance') || '{}');
+      const oldVars = JSON.parse(localStorage.getItem('cmw-accent-vars') || 'null');
+      const accent = appearance.accent_color || localStorage.getItem('cmw-accent') || '#2b5eaa';
+      const sidebar = appearance.sidebar_color || '#172338';
+      const rgb = hex => [parseInt(hex.slice(1,3),16)||0,parseInt(hex.slice(3,5),16)||0,parseInt(hex.slice(5,7),16)||0];
+      const luminance = hex => rgb(hex).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+      const contrast = (a,b) => { const x=luminance(a),y=luminance(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05) };
+      const sidebarInk = contrast(sidebar,'#ffffff')>=contrast(sidebar,'#17202a')?'#ffffff':'#17202a';
+      const accentInk = contrast(accent,'#ffffff')>=contrast(accent,'#17202a')?'#ffffff':'#17202a';
+      root.dataset.theme = dark ? 'dark' : 'light';
+      root.style.colorScheme = dark ? 'dark' : 'light';
+      root.style.setProperty('--accent', accent);
+      root.style.setProperty('--accent-dark', oldVars?.accentDark || accent);
+      root.style.setProperty('--accent-soft', oldVars?.accentSoft || '#eaf0fa');
+      root.style.setProperty('--accent-contrast', oldVars?.accentContrast || accentInk);
+      root.style.setProperty('--paper', dark ? (appearance.dark_background || '#111827') : (appearance.light_background || '#f5f7fa'));
+      root.style.setProperty('--white', dark ? (appearance.dark_surface || '#1f2937') : (appearance.light_surface || '#ffffff'));
+      root.style.setProperty('--ink', dark ? (appearance.dark_ink || '#e7eee9') : (appearance.light_ink || '#17251f'));
+      root.style.setProperty('--muted', dark ? (appearance.dark_muted || '#a0b0a6') : (appearance.light_muted || '#728078'));
+      root.style.setProperty('--line', dark ? (appearance.dark_line || '#2b3a31') : (appearance.light_line || '#e4eae5'));
+      root.style.setProperty('--sidebar-bg', sidebar);
+      root.style.setProperty('--sidebar-ink', sidebarInk);
+      root.style.setProperty('--sidebar-muted', sidebarInk === '#ffffff' ? '#c1cad6' : '#526174');
+      root.style.setProperty('--sidebar-line', 'rgba(127, 143, 160, .28)');
+      root.style.setProperty('--catalog-columns', appearance.catalog_columns || '4');
+      root.style.setProperty('--mobile-grid-columns', appearance.mobile_grid_columns || '2');
+      root.style.setProperty('--green', 'var(--accent)');
+      root.style.setProperty('--green-dark', 'var(--accent-dark)');
+      root.style.setProperty('--green-pale', 'var(--accent-soft)');
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.content = accent;
     } catch (_) {}
   </script>
   <link rel="icon" href="./assets/icons/icon.svg" type="image/svg+xml">

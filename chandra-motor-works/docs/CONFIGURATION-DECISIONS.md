@@ -1,6 +1,6 @@
 # Business configuration decisions
 
-The following assumptions are explicit and should be confirmed before production accounting use:
+The following assumptions are explicit and should be confirmed before production accounting use. Release 1.4.0 hides tags in the UI but keeps existing tag data and relationships intact:
 
 | Topic | Current implementation default | Where to change / next decision |
 |---|---|---|
@@ -20,4 +20,4 @@ The following assumptions are explicit and should be confirmed before production
 
 ## Data ownership
 
-Product, variant, category, tag, location, customer, supplier, price, stock, bill, transfer and purchase records are stored in Supabase in production mode. Product/variant and sale identifiers are UUID-based. Sales keep product/variant text snapshots so later catalogue edits do not change old receipts.
+Product, variant, category, tag, location, customer, supplier, price, stock, bill, transfer and purchase records are stored in Supabase in production mode. Tags are not currently exposed as a product/customer workflow in the UI; existing stored tag records and links are preserved. Product/variant and sale identifiers are UUID-based. Sales keep product/variant text snapshots so later catalogue edits do not change old receipts.

@@ -1,43 +1,42 @@
-# Deployment guide — release 1.3.0
+# Deployment guide — release 1.4.0
 
 ## Before replacing the hosted front end
 
-1. Download/retain a copy of the currently deployed repository and take a Supabase database backup.
-2. Confirm the production project uses the existing Chandra Motor Works schema. Do not run the initial setup script over an already populated database.
-3. Review the incremental migration in a staging Supabase project first.
+1. Download the current GitHub repository as a rollback copy.
+2. Take a Supabase backup using your normal project backup process.
+3. Confirm that `js/config.js` in the build contains the correct Supabase project URL and publishable/anon key, and that `DEMO_MODE=false` for production. Never add a service-role key to the front end.
 
-## Database migration status for this release
+## Database migration status
 
-Release 1.3.0 is a frontend-only mobile navigation refinement. It adds no database objects and has no new migration. The earlier billing price-override migration remains necessary if that feature is not yet installed; apply it only once, after checking the migration history and staging it first. Do not rerun `setup.sql` against a populated project.
+**Release 1.4.0 needs no SQL migration.** It only uses existing product/category/variant/stock data and existing `application_settings` key/value rows. It does not add columns, tables, RPCs or policies.
 
-## Existing Supabase project
+Keep the previous migration prerequisites:
 
-1. If not already applied, run `supabase/migrations/20261213_cashbook_audit_permissions.sql` once.
-2. Run `supabase/migrations/20261214_bill_line_price_overrides.sql` once in Supabase SQL Editor. This replaces the existing `complete_sale` function body only; it adds no table or column and preserves the function signature.
-3. Verify the migration completes successfully. Check that `complete_sale` still has execute permission for `authenticated` and retains its security-definer/search-path settings.
-4. In a staging account, complete a normal sale at the default price. Then complete a permitted one-time price override and verify `sale_lines.unit_price` and the `price_override` audit event.
-5. Test an account without `price.write`: the UI should disable Adjust Price, and a direct attempt to call the RPC with `unit_price_override` must be rejected by the database.
-6. Check invoice total, tax, stock deduction, payment collection and audit access after both sale paths.
+- `supabase/migrations/20261213_cashbook_audit_permissions.sql` is needed for the existing cashbook/audit/role-permission features if it has not already been applied.
+- `supabase/migrations/20261214_bill_line_price_overrides.sql` is needed for the previous bill-line price override feature if it has not already been applied.
 
-The accent colour is stored in the existing `application_settings` key/value table, so it does not need a separate migration.
-
-## New Supabase project
-
-1. Run the updated `supabase/setup.sql` once in the new project.
-2. Create the owner Auth user, then set the owner UUID using the owner-bootstrap instructions at the bottom of the setup script / README.
-3. Run `supabase/migrations/20261213_cashbook_audit_permissions.sql` once.
-4. Run `supabase/migrations/20261214_bill_line_price_overrides.sql` once. It reasserts the final sale RPC definition and authenticated grant.
-5. Invite workers and assign their existing Auth UUIDs under Workers. Verify role permissions before production use.
+Check migration history before applying either. Apply a missing migration once in staging first. Do not run `supabase/setup.sql` over an existing populated production database.
 
 ## Replace the GitHub Pages front end
 
-1. Keep a copy of the current deployment for rollback.
-2. Extract `chandra-motor-works-mobile-ux-v1.3.zip` and upload the **contents** of the included project folder to the same GitHub Pages repository root. Preserve relative folders: `assets`, `css`, `docs`, `js`, `supabase`, `tests`, plus `index.html`, `.nojekyll`, `manifest.webmanifest` and `sw.js`.
-3. Keep the existing production Supabase URL and publishable/anon key in `js/config.js`. Set `DEMO_MODE=false` only for the configured production Supabase build. Never add a service-role key or database password to frontend files.
-4. Commit and publish using the same branch/root configuration already used by GitHub Pages.
-5. Open the hosted URL and reload the app. The service-worker cache key is now `cmw-app-v1.3.0`; if a device still shows the old shell, close the installed app/browser tab, reopen the hosted URL, and refresh. Reinstall the PWA only if the old cache persists.
-6. Sign in as Owner, Manager and Worker in staging/test accounts and run the role-specific checks before production rollout.
+1. Keep a copy of the current deployed repository for rollback.
+2. Extract `chandra-motor-works-v1.4.0.zip`.
+3. Upload the **contents** of the included project folder to the same GitHub Pages repository root. `index.html` must remain at the root, with `assets/`, `css/`, `docs/`, `js/`, `supabase/`, `tests/`, `.nojekyll`, `manifest.webmanifest` and `sw.js` beside it.
+4. Keep the production Supabase URL and publishable/anon key in `js/config.js`. The repository ZIP from this build retains the supplied project configuration; verify it before committing.
+5. Commit and push through the same branch/deployment workflow already used by GitHub Pages.
+6. Wait for the new Actions run to complete, then open the published URL. The service worker cache key is `cmw-app-v1.4.0`. Close old tabs/installed app windows, reopen the site and refresh if an old shell is still shown.
+7. Sign in with staging Owner, Manager and Worker accounts. Verify product-category editing, stock adjustments at both locations, price editing permissions, billing, cashbook filters and exports before production rollout.
+
+## Local preview
+
+Do not open `index.html` directly with a `file://` URL. Use VS Code Live Server or run:
+
+```bash
+python -m http.server 8000
+```
+
+Then open `http://localhost:8000`.
 
 ## Rollback
 
-For a front-end rollback, restore the previous static project version. For a database rollback, use the pre-migration backup and a reviewed reverse migration; do not manually drop data tables or audit records. The new function is backward compatible for normal sale calls because the function signature is unchanged and `unit_price_override` is optional.
+For a front-end rollback, restore the previous static project version from the saved repository copy. Release 1.4.0 makes no database schema or stored-record changes, so no database rollback is required for this release.
